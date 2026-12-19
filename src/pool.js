@@ -25,9 +25,15 @@ function isPlausiblePayAddress(addr) {
   return typeof addr === 'string' && addr.length >= 80 && addr.length <= 300 && !/\s/.test(addr);
 }
 
-function createPool({ name, goal, token = 'USDT', payAddress, organizer = '' }) {
+function createPool({ name, goal, token = 'USDT', payAddress, organizer = '', deadline = null }) {
   if (!name || !String(name).trim()) throw new Error('pool name required');
   if (!isPlausiblePayAddress(payAddress)) throw new Error('a valid AnomaPay Pay Address is required');
+  let deadlineIso = null;
+  if (deadline) {
+    const t = Date.parse(deadline);
+    if (Number.isNaN(t)) throw new Error('deadline must be an ISO date/time');
+    deadlineIso = new Date(t).toISOString();
+  }
   return {
     id: crypto.randomBytes(6).toString('hex'),
     name: String(name).trim(),
@@ -37,9 +43,21 @@ function createPool({ name, goal, token = 'USDT', payAddress, organizer = '' }) 
     chainId: 56,
     payAddress,
     organizer: String(organizer || ''),
+    deadline: deadlineIso,
+    closedAt: null,
     createdAt: new Date().toISOString(),
     contributions: [],
   };
+}
+
+function isClosed(pool, now = new Date()) {
+  if (pool.closedAt) return true;
+  return Boolean(pool.deadline) && now.getTime() >= Date.parse(pool.deadline);
+}
+
+function closePool(pool) {
+  if (!pool.closedAt) pool.closedAt = new Date().toISOString();
+  return pool;
 }
 
 function commitmentFor(poolId, amountMicro, receiptCode) {
@@ -49,6 +67,7 @@ function commitmentFor(poolId, amountMicro, receiptCode) {
 // A contribution records only an amount and a hash commitment.
 // No contributor name, wallet, or identity is ever stored.
 function contribute(pool, { amount, status = 'pledged' } = {}) {
+  if (isClosed(pool)) throw new Error('pool is closed');
   const amountMicro = parseAmount(amount);
   const receiptCode = crypto.randomBytes(9).toString('base64url');
   const record = {
@@ -94,6 +113,8 @@ function publicStats(pool) {
     percent: Math.min(percent, 100),
     contributorCount: confirmed.length,
     reached: total >= goal,
+    deadline: pool.deadline || null,
+    closed: isClosed(pool),
   };
 }
 
@@ -139,6 +160,7 @@ function paymentIntent(pool, amount) {
 
 module.exports = {
   parseAmount, formatAmount, isPlausiblePayAddress, createPool,
+  isClosed, closePool,
   contribute, confirmContribution, verifyReceipt, publicStats,
   organizerReport, toCsv, paymentIntent,
 };

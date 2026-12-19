@@ -6,17 +6,26 @@ const {
   createPool, contribute, confirmContribution, verifyReceipt,
   publicStats, paymentIntent,
 } = require('./pool');
+const { loadPools, savePools } = require('./store');
 
-const pools = new Map();
-const demo = createPool({
-  name: 'Kas Komunitas (demo)', goal: '500', token: 'USDT',
-  payAddress: 'D'.repeat(180), organizer: 'Bendahara komunitas',
-});
-for (const amount of ['120', '30.5', '75', '200']) {
-  const { record } = contribute(demo, { amount });
-  confirmContribution(demo, record.id);
+// Pools persist across restarts (amounts + hash commitments only).
+// Set KASRAHASIA_DATA='' to run purely in memory.
+const dataFile = process.env.KASRAHASIA_DATA === undefined
+  ? path.join(__dirname, '..', 'data', 'pools.json')
+  : process.env.KASRAHASIA_DATA;
+const pools = loadPools(dataFile);
+if (pools.size === 0) {
+  const demo = createPool({
+    name: 'Kas Komunitas (demo)', goal: '500', token: 'USDT',
+    payAddress: 'D'.repeat(180), organizer: 'Bendahara komunitas',
+  });
+  for (const amount of ['120', '30.5', '75', '200']) {
+    const { record } = contribute(demo, { amount });
+    confirmContribution(demo, record.id);
+  }
+  pools.set(demo.id, demo);
+  savePools(dataFile, pools);
 }
-pools.set(demo.id, demo);
 
 function json(res, code, body) {
   res.writeHead(code, { 'content-type': 'application/json' });
@@ -44,6 +53,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/pools') {
       const pool = createPool(await readBody(req));
       pools.set(pool.id, pool);
+      savePools(dataFile, pools);
       return json(res, 201, publicStats(pool));
     }
     const m = url.pathname.match(/^\/api\/pools\/([\w-]+)\/(contribute|verify|intent)$/);
@@ -53,6 +63,7 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       if (m[2] === 'contribute') {
         const { record, receiptCode } = contribute(pool, body);
+        savePools(dataFile, pools);
         return json(res, 201, {
           contributionId: record.id, receiptCode,
           intent: paymentIntent(pool, body.amount),
