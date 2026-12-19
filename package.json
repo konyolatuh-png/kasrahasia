@@ -1,0 +1,23 @@
+{
+  "name": "kasrahasia",
+  "version": "0.1.0",
+  "description": "Private community treasury on AnomaPay (BNB Smart Chain): aggregate transparency, individual privacy.",
+  "main": "src/pool.js",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "test": "node --test",
+    "demo": "node src/cli.js demo",
+    "start": "node src/server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@anomaorg/anoma-app-sdk": "^2.0.1"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KasRahasia — private community treasury on AnomaPay</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 720px; padding: 0 1rem; background:#0d1117; color:#e6edf3; }
+  .card { background:#161b22; border:1px solid #30363d; border-radius:12px; padding:1.25rem; margin:1rem 0; }
+  .bar { height:14px; background:#30363d; border-radius:7px; overflow:hidden; }
+  .fill { height:100%; background:#3fb950; }
+  input, button { padding:.55rem .8rem; border-radius:8px; border:1px solid #30363d; background:#0d1117; color:#e6edf3; }
+  button { background:#238636; border-color:#238636; cursor:pointer; }
+  code { word-break: break-all; }
+  .muted { color:#8b949e; font-size:.9em; }
+</style>
+</head>
+<body>
+<h1>KasRahasia</h1>
+<p>Private community treasury (<em>iuran / kas komunitas</em>) settled with
+<strong>AnomaPay</strong> shielded transfers on BNB Smart Chain.
+Everyone sees the total. Nobody sees who gave what.</p>
+
+<div class="card" id="pool">Loading pool…</div>
+
+<div class="card">
+  <h3>Contribute privately</h3>
+  <p class="muted">You pay the organizer's AnomaPay Pay Address inside AnomaPay.
+  KasRahasia never holds funds, wallets, or keys. You get a receipt code that
+  proves your contribution without revealing who you are.</p>
+  <input id="amount" type="number" min="0" step="0.01" placeholder="Amount (USDT)">
+  <button id="go">Create payment intent</button>
+  <pre id="out"></pre>
+</div>
+
+<div class="card">
+  <h3>What stays private?</h3>
+  <ul>
+    <li><strong>Public:</strong> pool goal, total collected, contributor count.</li>
+    <li><strong>Hidden on-chain:</strong> sender, receiver and amount of each
+    shielded AnomaPay transfer.</li>
+    <li><strong>Never stored:</strong> contributor names, wallets, or identities.
+    Only an amount and a hash commitment per contribution.</li>
+  </ul>
+</div>
+
+<script>
+let poolId = null;
+async function load() {
+  let p;
+  try {
+    const pools = await (await fetch('/api/pools')).json();
+    p = pools[0];
+  } catch (e) {
+    // Static hosting (e.g. GitHub Pages) has no API: show labelled demo data.
+    p = { id: 'demo', name: 'Kas RT 05 — December pool (static demo)', collected: '325', goal: '500', token: 'USDT', percent: 65, contributorCount: 14, chain: 'BNB Smart Chain via AnomaPay' };
+  }
+  poolId = p.id;
+  document.getElementById('pool').innerHTML =
+    '<h3>' + p.name + '</h3>' +
+    '<div class="bar"><div class="fill" style="width:' + p.percent + '%"></div></div>' +
+    '<p><strong>' + p.collected + ' / ' + p.goal + ' ' + p.token + '</strong> (' + p.percent + '%) · ' +
+    p.contributorCount + ' contributors · ' + p.chain + '</p>' +
+    '<p class="muted">Demo data. Individual contributions are not shown.</p>';
+}
+document.getElementById('go').onclick = async () => {
+  const amount = document.getElementById('amount').value;
+  const res = await fetch('/api/pools/' + poolId + '/contribute', {
+    method: 'POST', headers: {'content-type':'application/json'},
+    body: JSON.stringify({ amount })
+  });
+  let data;
+  try { data = await res.json(); } catch (e) {
+    data = { demo: true, amount, next: 'Pay the organizer AnomaPay Pay Address inside AnomaPay; run the Node server from the repo for live payment intents and receipt codes.' };
+  }
+  document.getElementById('out').textContent = JSON.stringify(data, null, 2);
+};
+load();
+</script>
+</body>
+</html>
