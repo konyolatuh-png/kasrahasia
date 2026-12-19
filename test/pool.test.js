@@ -80,3 +80,39 @@ test('payment intent hands settlement to AnomaPay on BSC', () => {
   assert.equal(intent.amount, '25');
   assert.equal(intent.payAddress, PAY);
 });
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { isClosed, closePool } = require('../src/pool');
+const { loadPools, savePools } = require('../src/store');
+
+test('pool deadline closes contributions and shows in public stats', () => {
+  const past = createPool({
+    name: 'Kas lama', goal: '10', payAddress: PAY,
+    deadline: '2020-01-01T00:00:00Z',
+  });
+  assert.equal(isClosed(past), true);
+  assert.equal(publicStats(past).closed, true);
+  assert.throws(() => contribute(past, { amount: '1' }), /closed/);
+  const open = demoPool();
+  assert.equal(isClosed(open), false);
+  closePool(open);
+  assert.throws(() => contribute(open, { amount: '1' }), /closed/);
+  assert.throws(() => createPool({ name: 'x', goal: '1', payAddress: PAY, deadline: 'bukan-tanggal' }));
+});
+
+test('pools persist to disk and reload without receipt codes', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kasrahasia-'));
+  const file = path.join(dir, 'pools.json');
+  const pool = demoPool();
+  const { record, receiptCode } = contribute(pool, { amount: '42' });
+  confirmContribution(pool, record.id);
+  savePools(file, new Map([[pool.id, pool]]));
+  assert.ok(!fs.readFileSync(file, 'utf8').includes(receiptCode));
+  const loaded = loadPools(file);
+  assert.equal(publicStats(loaded.get(pool.id)).collected, '42');
+  assert.equal(verifyReceipt(loaded.get(pool.id), receiptCode, '42'), true);
+  assert.equal(loadPools(path.join(dir, 'missing.json')).size, 0);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
