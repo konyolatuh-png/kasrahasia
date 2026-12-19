@@ -1,0 +1,82 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  parseAmount, formatAmount, createPool, contribute, confirmContribution,
+  verifyReceipt, publicStats, organizerReport, toCsv, paymentIntent,
+} = require('../src/pool');
+
+const PAY = 'A'.repeat(180); // stand-in Pay Address for logic tests
+
+function demoPool() {
+  return createPool({ name: 'Kas RT 05', goal: '500', token: 'USDT', payAddress: PAY });
+}
+
+test('amount parsing is exact (BigInt micro-units)', () => {
+  assert.equal(parseAmount('1.5'), 1500000n);
+  assert.equal(formatAmount(1500000n), '1.5');
+  assert.equal(formatAmount(parseAmount('0.000001')), '0.000001');
+  assert.throws(() => parseAmount('-5'));
+  assert.throws(() => parseAmount('1.1234567'));
+  assert.throws(() => parseAmount('abc'));
+});
+
+test('pool creation validates name and Pay Address', () => {
+  assert.throws(() => createPool({ name: '', goal: '10', payAddress: PAY }));
+  assert.throws(() => createPool({ name: 'x', goal: '10', payAddress: '0x1234' }));
+  const pool = demoPool();
+  assert.equal(pool.chainId, 56);
+  assert.equal(pool.token, 'USDT');
+});
+
+test('public stats show aggregate only, no individual amounts', () => {
+  const pool = demoPool();
+  const a = contribute(pool, { amount: '120' });
+  const b = contribute(pool, { amount: '30.5' });
+  confirmContribution(pool, a.record.id);
+  confirmContribution(pool, b.record.id);
+  const stats = publicStats(pool);
+  assert.equal(stats.collected, '150.5');
+  assert.equal(stats.remaining, '349.5');
+  assert.equal(stats.percent, 30.1);
+  assert.equal(stats.contributorCount, 2);
+  assert.equal(stats.reached, false);
+  assert.ok(!JSON.stringify(stats).includes('120'));
+});
+
+test('pledged contributions do not count until confirmed', () => {
+  const pool = demoPool();
+  contribute(pool, { amount: '500' });
+  assert.equal(publicStats(pool).collected, '0');
+  assert.equal(publicStats(pool).reached, false);
+});
+
+test('receipt code proves a contribution without identity', () => {
+  const pool = demoPool();
+  const { receiptCode } = contribute(pool, { amount: '25' });
+  assert.equal(verifyReceipt(pool, receiptCode, '25'), true);
+  assert.equal(verifyReceipt(pool, receiptCode, '26'), false);
+  assert.equal(verifyReceipt(pool, 'wrong-code', '25'), false);
+  // the stored record must not contain the receipt code itself
+  assert.ok(!JSON.stringify(pool.contributions).includes(receiptCode));
+});
+
+test('organizer report and CSV carry amounts but no identities', () => {
+  const pool = demoPool();
+  const { record } = contribute(pool, { amount: '10' });
+  confirmContribution(pool, record.id);
+  const report = organizerReport(pool);
+  assert.equal(report.contributions[0].amount, '10');
+  const csv = toCsv(pool);
+  assert.match(csv, /contribution_id,amount,token,status,created_at/);
+  assert.match(csv, /,10,USDT,confirmed,/);
+});
+
+test('payment intent hands settlement to AnomaPay on BSC', () => {
+  const pool = demoPool();
+  const intent = paymentIntent(pool, '25');
+  assert.equal(intent.app, 'AnomaPay');
+  assert.equal(intent.chainId, 56);
+  assert.equal(intent.amount, '25');
+  assert.equal(intent.payAddress, PAY);
+});
