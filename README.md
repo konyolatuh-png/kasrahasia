@@ -56,6 +56,16 @@ https://docs.anoma.net/getting-started).
 - `POST /api/pools/:id/verify` — `{receiptCode, amount}` → `{valid}`
 - `POST /api/pools/:id/intent` — AnomaPay payment intent for an amount
 
+Organizer-only (set `KASRAHASIA_ADMIN_TOKEN`, send it as the
+`x-admin-token` header; without the env var these return 503 so a public
+demo can never let strangers confirm contributions):
+
+- `POST /api/pools/:id/confirm` — `{contributionId}` marks a pledged
+  contribution confirmed, so it starts counting toward the public total
+- `POST /api/pools/:id/close` — close the pool to new contributions
+- `GET /api/pools/:id/report` — amounts-only bookkeeping report (no identities)
+- `GET /api/pools/:id/report.csv` — same report as CSV
+
 Pools persist across restarts in `data/pools.json` (atomic write;
 `KASRAHASIA_DATA` overrides the path, empty string = in-memory only).
 The stored file holds amounts and hash commitments only.
