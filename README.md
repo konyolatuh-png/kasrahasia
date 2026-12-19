@@ -39,7 +39,7 @@ coordination, aggregate-transparency and receipt layer on top.
 ```bash
 npm test          # unit tests (node:test, zero core dependencies)
 npm run demo      # CLI demo with sample data
-npm start         # dashboard + API at http://localhost:8787
+npm start         # dashboard + API at http://localhost:8787 (pools persist to data/pools.json)
 ```
 
 Node.js >= 18 for the core. The Anoma App SDK
@@ -51,10 +51,14 @@ https://docs.anoma.net/getting-started).
 ## API
 
 - `GET /api/pools` — public aggregate stats for all pools
-- `POST /api/pools` — create a pool `{name, goal, token, payAddress}`
+- `POST /api/pools` — create a pool `{name, goal, token, payAddress, deadline?}` (ISO deadline; contributions close after it)
 - `POST /api/pools/:id/contribute` — `{amount}` → receipt code + AnomaPay payment intent
 - `POST /api/pools/:id/verify` — `{receiptCode, amount}` → `{valid}`
 - `POST /api/pools/:id/intent` — AnomaPay payment intent for an amount
+
+Pools persist across restarts in `data/pools.json` (atomic write;
+`KASRAHASIA_DATA` overrides the path, empty string = in-memory only).
+The stored file holds amounts and hash commitments only.
 
 ## Privacy model
 
