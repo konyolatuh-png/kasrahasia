@@ -47,6 +47,7 @@ function createPool({ name, goal, token = 'USDT', payAddress, organizer = '', de
     closedAt: null,
     createdAt: new Date().toISOString(),
     contributions: [],
+    expenses: [],
   };
 }
 
@@ -102,6 +103,34 @@ function rejectContribution(pool, contributionId) {
   return record;
 }
 
+function confirmedTotal(pool) {
+  return pool.contributions.filter((c) => c.status === 'confirmed')
+    .reduce((sum, c) => sum + BigInt(c.amountMicro), 0n);
+}
+
+function spentTotal(pool) {
+  return (pool.expenses || []).reduce((sum, e) => sum + BigInt(e.amountMicro), 0n);
+}
+
+// Treasurer outflow ledger: the public sees aggregate spent + balance,
+// never who received it. An expense can never exceed confirmed funds
+// minus what was already spent, so the public balance cannot go negative.
+function addExpense(pool, { amount, category = 'general', note = '' } = {}) {
+  const amountMicro = parseAmount(amount);
+  const available = confirmedTotal(pool) - spentTotal(pool);
+  if (amountMicro > available) throw new Error('expense exceeds available confirmed balance');
+  const record = {
+    id: crypto.randomBytes(6).toString('hex'),
+    amountMicro: amountMicro.toString(),
+    category: String(category || 'general').trim().slice(0, 60) || 'general',
+    note: String(note || '').trim().slice(0, 200),
+    createdAt: new Date().toISOString(),
+  };
+  if (!Array.isArray(pool.expenses)) pool.expenses = [];
+  pool.expenses.push(record);
+  return record;
+}
+
 function verifyReceiptDetailed(pool, receiptCode, amount) {
   const amountMicro = parseAmount(amount).toString();
   const commitment = commitmentFor(pool.id, amountMicro, receiptCode);
@@ -121,7 +150,8 @@ function verifyReceipt(pool, receiptCode, amount) {
 // Public view: aggregate only. Individual amounts and identities stay hidden.
 function publicStats(pool) {
   const confirmed = pool.contributions.filter((c) => c.status === 'confirmed');
-  const total = confirmed.reduce((sum, c) => sum + BigInt(c.amountMicro), 0n);
+  const total = confirmedTotal(pool);
+  const spent = spentTotal(pool);
   const goal = BigInt(pool.goalMicro);
   const percent = goal === 0n ? 0 : Number((total * 10000n) / goal) / 100;
   return {
@@ -135,6 +165,9 @@ function publicStats(pool) {
     remaining: formatAmount(goal > total ? goal - total : 0n),
     percent: Math.min(percent, 100),
     contributorCount: confirmed.length,
+    spent: formatAmount(spent),
+    balance: formatAmount(total - spent),
+    expenseCount: (pool.expenses || []).length,
     reached: total >= goal,
     deadline: pool.deadline || null,
     closed: isClosed(pool),
@@ -150,6 +183,13 @@ function organizerReport(pool) {
       amount: formatAmount(BigInt(c.amountMicro)),
       status: c.status,
       createdAt: c.createdAt,
+    })),
+    expenses: (pool.expenses || []).map((e) => ({
+      id: e.id,
+      amount: formatAmount(BigInt(e.amountMicro)),
+      category: e.category,
+      note: e.note,
+      createdAt: e.createdAt,
     })),
   };
 }
@@ -186,5 +226,5 @@ module.exports = {
   isClosed, closePool,
   contribute, confirmContribution, rejectContribution,
   verifyReceipt, verifyReceiptDetailed, publicStats,
-  organizerReport, toCsv, paymentIntent,
+  organizerReport, toCsv, paymentIntent, addExpense, confirmedTotal, spentTotal,
 };
