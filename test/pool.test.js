@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const {
   parseAmount, formatAmount, createPool, contribute, confirmContribution,
   rejectContribution, verifyReceipt, verifyReceiptDetailed, publicStats,
-  organizerReport, toCsv, paymentIntent,
+  organizerReport, toCsv, paymentIntent, addExpense,
 } = require('../src/pool');
 
 const PAY = 'A'.repeat(180); // stand-in Pay Address for logic tests
@@ -139,4 +139,22 @@ test('organizer can reject a pledge; confirmed money cannot be rejected', () => 
   assert.equal(publicStats(pool).collected, '50');
   assert.deepEqual(verifyReceiptDetailed(pool, 'bukan-kode', '50'),
     { valid: false, status: null, amount: null });
+});
+
+test('expense ledger: public spent/balance, never over confirmed funds', () => {
+  const pool = demoPool();
+  const a = contribute(pool, { amount: '200' });
+  contribute(pool, { amount: '1000' }); // pledged only, must not fund expenses
+  assert.throws(() => addExpense(pool, { amount: '1', category: 'ops' }), /exceeds/);
+  confirmContribution(pool, a.record.id);
+  addExpense(pool, { amount: '75.5', category: 'venue', note: 'sewa aula' });
+  const stats = publicStats(pool);
+  assert.equal(stats.collected, '200');
+  assert.equal(stats.spent, '75.5');
+  assert.equal(stats.balance, '124.5');
+  assert.equal(stats.expenseCount, 1);
+  assert.throws(() => addExpense(pool, { amount: '124.6' }), /exceeds/);
+  const report = organizerReport(pool);
+  assert.equal(report.expenses[0].category, 'venue');
+  assert.equal(report.expenses[0].amount, '75.5');
 });
