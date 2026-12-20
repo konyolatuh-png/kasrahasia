@@ -1,6 +1,6 @@
 {
   "name": "kasrahasia",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Private community treasury on AnomaPay (BNB Smart Chain): aggregate transparency, individual privacy.",
   "main": "src/pool.js",
   "directories": {

@@ -67,6 +67,7 @@ demo can never let strangers confirm contributions):
   never be confirmed and its receipt stops verifying. A confirmed
   contribution cannot be rejected — the public total is never rewritten.
 - `POST /api/pools/:id/close` — close the pool to new contributions
+- `POST /api/pools/:id/expense` — `{amount, category?, note?}` records a treasurer outflow; public stats then show aggregate `spent`, `balance` and `expenseCount` (never who received it), and an expense can never exceed confirmed funds minus prior spending, so the public balance cannot go negative. Pledged money cannot fund expenses.
 - `GET /api/pools/:id/report` — amounts-only bookkeeping report (no identities)
 - `GET /api/pools/:id/report.csv` — same report as CSV
 
@@ -78,7 +79,7 @@ The stored file holds amounts and hash commitments only.
 
 | Data | Who sees it |
 | --- | --- |
-| Pool goal, total, contributor count | Public |
+| Pool goal, total, contributor count, aggregate spent + balance | Public |
 | Sender / receiver / amount on-chain | Hidden by AnomaPay shielded transfer |
 | Individual contribution amounts | Organizer only (bookkeeping report) |
 | Contributor identity / wallet | Nobody — never collected or stored |
