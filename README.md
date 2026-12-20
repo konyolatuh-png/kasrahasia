@@ -53,7 +53,7 @@ https://docs.anoma.net/getting-started).
 - `GET /api/pools` — public aggregate stats for all pools
 - `POST /api/pools` — create a pool `{name, goal, token, payAddress, deadline?}` (ISO deadline; contributions close after it)
 - `POST /api/pools/:id/contribute` — `{amount}` → receipt code + AnomaPay payment intent
-- `POST /api/pools/:id/verify` — `{receiptCode, amount}` → `{valid}`
+- `POST /api/pools/:id/verify` — `{receiptCode, amount}` → `{valid, status, amount}` (status: pledged/confirmed/rejected)
 - `POST /api/pools/:id/intent` — AnomaPay payment intent for an amount
 
 Organizer-only (set `KASRAHASIA_ADMIN_TOKEN`, send it as the
@@ -62,6 +62,10 @@ demo can never let strangers confirm contributions):
 
 - `POST /api/pools/:id/confirm` — `{contributionId}` marks a pledged
   contribution confirmed, so it starts counting toward the public total
+- `POST /api/pools/:id/reject` — `{contributionId}` rejects a pledged
+  contribution that never arrived (spam/abandoned pledge); it can then
+  never be confirmed and its receipt stops verifying. A confirmed
+  contribution cannot be rejected — the public total is never rewritten.
 - `POST /api/pools/:id/close` — close the pool to new contributions
 - `GET /api/pools/:id/report` — amounts-only bookkeeping report (no identities)
 - `GET /api/pools/:id/report.csv` — same report as CSV
