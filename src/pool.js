@@ -85,14 +85,37 @@ function contribute(pool, { amount, status = 'pledged' } = {}) {
 function confirmContribution(pool, contributionId) {
   const record = pool.contributions.find((c) => c.id === contributionId);
   if (!record) throw new Error('contribution not found');
+  if (record.status === 'rejected') throw new Error('a rejected contribution cannot be confirmed');
   record.status = 'confirmed';
   return record;
 }
 
-function verifyReceipt(pool, receiptCode, amount) {
+// The organizer can reject a pledged contribution that never arrived
+// (spam/abandoned pledges), so it can never be confirmed later by mistake.
+// A confirmed contribution already counted toward the total and cannot be
+// rejected — that would rewrite the public aggregate after the fact.
+function rejectContribution(pool, contributionId) {
+  const record = pool.contributions.find((c) => c.id === contributionId);
+  if (!record) throw new Error('contribution not found');
+  if (record.status === 'confirmed') throw new Error('a confirmed contribution cannot be rejected');
+  record.status = 'rejected';
+  return record;
+}
+
+function verifyReceiptDetailed(pool, receiptCode, amount) {
   const amountMicro = parseAmount(amount).toString();
   const commitment = commitmentFor(pool.id, amountMicro, receiptCode);
-  return pool.contributions.some((c) => c.commitment === commitment);
+  const record = pool.contributions.find((c) => c.commitment === commitment);
+  if (!record) return { valid: false, status: null, amount: null };
+  return {
+    valid: record.status !== 'rejected',
+    status: record.status,
+    amount: formatAmount(BigInt(record.amountMicro)),
+  };
+}
+
+function verifyReceipt(pool, receiptCode, amount) {
+  return verifyReceiptDetailed(pool, receiptCode, amount).valid;
 }
 
 // Public view: aggregate only. Individual amounts and identities stay hidden.
@@ -161,6 +184,7 @@ function paymentIntent(pool, amount) {
 module.exports = {
   parseAmount, formatAmount, isPlausiblePayAddress, createPool,
   isClosed, closePool,
-  contribute, confirmContribution, verifyReceipt, publicStats,
+  contribute, confirmContribution, rejectContribution,
+  verifyReceipt, verifyReceiptDetailed, publicStats,
   organizerReport, toCsv, paymentIntent,
 };

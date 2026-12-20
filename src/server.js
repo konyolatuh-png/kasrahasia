@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {
-  createPool, contribute, confirmContribution, verifyReceipt, closePool,
+  createPool, contribute, confirmContribution, rejectContribution,
+  verifyReceiptDetailed, closePool,
   publicStats, organizerReport, toCsv, paymentIntent,
 } = require('./pool');
 const { loadPools, savePools } = require('./store');
@@ -68,7 +69,7 @@ const server = http.createServer(async (req, res) => {
       savePools(dataFile, pools);
       return json(res, 201, publicStats(pool));
     }
-    const admin = url.pathname.match(/^\/api\/pools\/([\w-]+)\/(confirm|close|report|report\.csv)$/);
+    const admin = url.pathname.match(/^\/api\/pools\/([\w-]+)\/(confirm|reject|close|report|report\.csv)$/);
     if (admin && (req.method === 'POST' || req.method === 'GET')) {
       if (!process.env.KASRAHASIA_ADMIN_TOKEN) {
         return json(res, 503, { error: 'organizer actions disabled: set KASRAHASIA_ADMIN_TOKEN' });
@@ -88,7 +89,9 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, publicStats(pool));
       }
       const body = await readBody(req);
-      const record = confirmContribution(pool, body.contributionId);
+      const record = admin[2] === 'reject'
+        ? rejectContribution(pool, body.contributionId)
+        : confirmContribution(pool, body.contributionId);
       savePools(dataFile, pools);
       return json(res, 200, { contributionId: record.id, status: record.status, stats: publicStats(pool) });
     }
@@ -107,7 +110,7 @@ const server = http.createServer(async (req, res) => {
         });
       }
       if (m[2] === 'verify') {
-        return json(res, 200, { valid: verifyReceipt(pool, body.receiptCode, body.amount) });
+        return json(res, 200, verifyReceiptDetailed(pool, body.receiptCode, body.amount));
       }
       return json(res, 200, paymentIntent(pool, body.amount));
     }
