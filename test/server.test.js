@@ -55,6 +55,19 @@ test('organizer API: confirm/close/report require the admin token', async (t) =>
   const csv = await call(base, 'GET', `/api/pools/${poolId}/report.csv`, undefined, 'test-admin-token');
   assert.match(csv.body, /,40,USDT,confirmed,/);
 
+  // Rejecting a spam pledge needs the token too, and its receipt stops verifying.
+  const spam = await call(base, 'POST', `/api/pools/${poolId}/contribute`, { amount: '999' });
+  assert.equal((await call(base, 'POST', `/api/pools/${poolId}/reject`,
+    { contributionId: spam.body.contributionId })).status, 401);
+  const rejected = await call(base, 'POST', `/api/pools/${poolId}/reject`,
+    { contributionId: spam.body.contributionId }, 'test-admin-token');
+  assert.equal(rejected.status, 200);
+  assert.equal(rejected.body.status, 'rejected');
+  assert.equal(rejected.body.stats.collected, '40');
+  const verify = await call(base, 'POST', `/api/pools/${poolId}/verify`,
+    { receiptCode: spam.body.receiptCode, amount: '999' });
+  assert.deepEqual(verify.body, { valid: false, status: 'rejected', amount: '999' });
+
   // Close stops new contributions.
   const closed = await call(base, 'POST', `/api/pools/${poolId}/close`, {}, 'test-admin-token');
   assert.equal(closed.body.closed, true);

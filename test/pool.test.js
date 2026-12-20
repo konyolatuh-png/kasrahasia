@@ -3,7 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   parseAmount, formatAmount, createPool, contribute, confirmContribution,
-  verifyReceipt, publicStats, organizerReport, toCsv, paymentIntent,
+  rejectContribution, verifyReceipt, verifyReceiptDetailed, publicStats,
+  organizerReport, toCsv, paymentIntent,
 } = require('../src/pool');
 
 const PAY = 'A'.repeat(180); // stand-in Pay Address for logic tests
@@ -115,4 +116,27 @@ test('pools persist to disk and reload without receipt codes', () => {
   assert.equal(verifyReceipt(loaded.get(pool.id), receiptCode, '42'), true);
   assert.equal(loadPools(path.join(dir, 'missing.json')).size, 0);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('organizer can reject a pledge; confirmed money cannot be rejected', () => {
+  const pool = demoPool();
+  const spam = contribute(pool, { amount: '999' });
+  const real = contribute(pool, { amount: '50' });
+
+  // Receipt shows its live status, not just a boolean.
+  assert.deepEqual(verifyReceiptDetailed(pool, spam.receiptCode, '999'),
+    { valid: true, status: 'pledged', amount: '999' });
+
+  rejectContribution(pool, spam.record.id);
+  assert.equal(verifyReceipt(pool, spam.receiptCode, '999'), false);
+  assert.equal(verifyReceiptDetailed(pool, spam.receiptCode, '999').status, 'rejected');
+  assert.throws(() => confirmContribution(pool, spam.record.id), /rejected/);
+  assert.equal(publicStats(pool).collected, '0');
+
+  confirmContribution(pool, real.record.id);
+  assert.throws(() => rejectContribution(pool, real.record.id), /confirmed/);
+  assert.equal(verifyReceiptDetailed(pool, real.receiptCode, '50').status, 'confirmed');
+  assert.equal(publicStats(pool).collected, '50');
+  assert.deepEqual(verifyReceiptDetailed(pool, 'bukan-kode', '50'),
+    { valid: false, status: null, amount: null });
 });
